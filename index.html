@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="uk">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Візуалізація вимірювань GPS</title>
+    <link rel="stylesheet" href="./css/styles.css" />
+</head>
+
+<body>
+    <div class="app-container">
+        <header class="topbar">
+            <div>
+                <h1>Візуалізація вимірювань GPS (Трилатерація)</h1>
+                <p class="subtitle">Порівняння аналітичного та чисельного (градієнтний спуск) методів у реальному часі
+                </p>
+            </div>
+            <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                <div id="statusBadge" class="status-badge connecting">
+                    <span class="status-dot"></span>
+                    <span id="statusText">Підключення...</span>
+                </div>
+                <button id="toggleConnBtn" class="btn btn-primary" type="button">Пауза</button>
+            </div>
+        </header>
+
+        <main class="main-grid">
+            <!-- Ліва колонка: графік -->
+            <section class="card">
+                <div class="card-title">
+                    <span>Декартова площина (0–100 км)</span>
+                    <span id="spreadInfo" class="text-muted">Розкид часу: —</span>
+                </div>
+
+                <div class="chart-wrapper">
+                    <canvas id="gpsCanvas"></canvas>
+                </div>
+
+                <div class="legend">
+                    <span class="legend-item"><span class="swatch swatch-sat"></span>Супутники (3 активні)</span>
+                    <span class="legend-item"><span class="swatch swatch-analytical"></span>Аналітичний метод</span>
+                    <span class="legend-item"><span class="swatch swatch-numerical"></span>Чисельний метод (МНК)</span>
+                </div>
+
+                <div class="controls-bar">
+                    <label class="checkbox-label">
+                        <input id="chkCircles" type="checkbox" checked />
+                        Кола дальності
+                    </label>
+                    <label class="checkbox-label">
+                        <input id="chkTrails" type="checkbox" checked />
+                        Згасаючий слід
+                    </label>
+                    <label class="checkbox-label">
+                        <input id="chkZoom" type="checkbox" />
+                        Зум на обʼєкт (10×10 км)
+                    </label>
+                    <button id="clearTrailBtn" class="btn" type="button">Очистити слід</button>
+
+                    <label class="threshold-control">
+                        Поріг розкиду (мс):
+                        <input id="thresholdInput" type="number" min="100" max="5000" step="100" value="1000" />
+                    </label>
+                </div>
+            </section>
+
+            <!-- Права колонка: показники, супутники та порівняння -->
+            <aside class="sidebar">
+                <section class="card">
+                    <div class="card-title">
+                        <span>Поточні координати обʼєкта</span>
+                        <span id="diffBadge" class="text-muted">Δ між методами: —</span>
+                    </div>
+                    <div class="coords-grid">
+                        <div class="coord-box analytical">
+                            <div class="coord-label">Аналітичний метод</div>
+                            <div id="analyticalCoords" class="coord-value">—</div>
+                            <div id="analyticalMeta" class="coord-meta">L = —</div>
+                        </div>
+                        <div class="coord-box numerical">
+                            <div class="coord-label">Чисельний метод (МНК)</div>
+                            <div id="numericalCoords" class="coord-value">—</div>
+                            <div id="numericalMeta" class="coord-meta">L = —</div>
+                        </div>
+                    </div>
+                    <div class="meta-row">
+                        <span id="packetsStat">Пакетів: 0</span>
+                        <span id="acceptedStat">Прийнято: 0 | Відкинуто: 0</span>
+                    </div>
+                </section>
+
+                <section class="card">
+                    <div class="card-title">
+                        <span>Активні супутники</span>
+                    </div>
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>#</th>
+                                <th>ID</th>
+                                <th>X, км</th>
+                                <th>Y, км</th>
+                                <th>R, км</th>
+                            </tr>
+                        </thead>
+                        <tbody id="satTableBody">
+                            <tr>
+                                <td colspan="5" class="text-muted">Очікування даних...</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </section>
+
+                <section class="card">
+                    <div class="card-title">
+                        <span>Кількісне порівняння методів</span>
+                        <div style="display: flex; align-items: center; gap: 8px;">
+                            <span id="timerLabel" class="text-muted">00:00 (0 кадрів)</span>
+                            <button id="resetMetricsBtn" class="btn" type="button">Скинути</button>
+                        </div>
+                    </div>
+
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Метрика</th>
+                                <th class="text-analytical">Аналітичний</th>
+                                <th class="text-numerical">Чисельний</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td>Середній стрибок, м</td>
+                                <td id="mAnAvgStep">—</td>
+                                <td id="mNumAvgStep">—</td>
+                            </tr>
+                            <tr>
+                                <td>Макс. стрибок, м</td>
+                                <td id="mAnMaxStep">—</td>
+                                <td id="mNumMaxStep">—</td>
+                            </tr>
+                            <tr>
+                                <td>Тремтіння (Jitter σ), м</td>
+                                <td id="mAnJitter">—</td>
+                                <td id="mNumJitter">—</td>
+                            </tr>
+                            <tr>
+                                <td>RMS невʼязки відстані, м</td>
+                                <td id="mAnRms">—</td>
+                                <td id="mNumRms">—</td>
+                            </tr>
+                            <tr>
+                                <td>Нестійких / за межами</td>
+                                <td id="mAnBad">0 / 0</td>
+                                <td>0 / 0</td>
+                            </tr>
+                        </tbody>
+                    </table>
+
+                    <div class="meta-row">
+                        <span id="mAvgDiff">Середня різниця: —</span>
+                        <span id="mMaxDiff">Макс. різниця: —</span>
+                    </div>
+                </section>
+            </aside>
+        </main>
+    </div>
+
+    <script type="module" src="./js/app.js"></script>
+</body>
+
+</html>
